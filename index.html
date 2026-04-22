@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Itabus - Horários e Linhas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700;800&display=swap');
+        
+        :root {
+            --primary: #2563eb;
+        }
+
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            background-color: #f1f5f9;
+            overflow-x: hidden;
+        }
+
+        .tab-content { display: none; min-height: calc(100vh - 160px); }
+        .tab-content.active { display: block; animation: fadeIn 0.3s ease; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .line-card:active { transform: scale(0.98); }
+
+        #map-container {
+            height: 350px;
+            width: 100%;
+            border-radius: 20px;
+            overflow: hidden;
+            border: 2px solid #e2e8f0;
+            display: none;
+        }
+
+        #map-container.visible { display: block; }
+
+        .schedule-pill {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            padding: 8px 12px;
+            border-radius: 12px;
+            font-weight: 700;
+            color: #1e293b;
+            text-align: center;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+        }
+
+        .nav-active {
+            color: var(--primary);
+            border-top: 3px solid var(--primary);
+        }
+
+        input[type="time"]::-webkit-calendar-picker-indicator {
+            filter: invert(34%) sepia(87%) saturate(2855%) hue-rotate(211deg) brightness(101%) contrast(101%);
+        }
+
+        .crowd-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .admin-panel { display: none; }
+        .admin-panel.active { display: block; }
+    </style>
+</head>
+<body class="pb-24">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-md mx-auto px-6 py-4 flex items-center justify-between">
+            <div>
+                <h1 class="text-2xl font-extrabold text-blue-600 flex items-center gap-2">
+                    <i class="fas fa-bus"></i> Itabus
+                </h1>
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Itapetininga Digital</p>
+            </div>
+            <div id="live-clock" class="text-xs font-black text-slate-500 bg-slate-100 px-3 py-1 rounded-full tabular-nums">00:00</div>
+        </div>
+    </header>
+
+    <main class="max-w-md mx-auto px-4 py-6">
+        
+        <!-- ABA: HORÁRIOS (PRINCIPAL) -->
+        <section id="tab-horarios" class="tab-content active space-y-6">
+            <div class="relative">
+                <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                <input type="text" placeholder="Buscar linha..." class="w-full pl-12 pr-4 py-4 bg-white shadow-sm border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-500 outline-none font-medium text-sm">
+            </div>
+
+            <h2 class="text-sm font-black text-slate-400 uppercase tracking-widest ml-1">Linhas Disponíveis</h2>
+            
+            <div class="space-y-4">
+                <div onclick="openSchedule('L402')" class="line-card bg-white p-5 rounded-3xl border border-slate-100 shadow-sm cursor-pointer hover:border-blue-200 transition-all">
+                    <div class="flex justify-between items-start mb-4">
+                        <div class="flex items-center gap-4">
+                            <div class="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center text-white font-black text-lg shadow-lg shadow-blue-100">402</div>
+                            <div>
+                                <h3 class="font-extrabold text-slate-800">Vila Maria / Centro</h3>
+                                <p class="text-xs text-slate-400 font-bold italic">Próximo: 08:30</p>
+                            </div>
+                        </div>
+                        <i class="fas fa-chevron-right text-slate-300"></i>
+                    </div>
+                    <div class="flex gap-3 items-center">
+                        <span class="text-[9px] bg-green-100 text-green-700 px-2 py-1 rounded-md font-black uppercase tracking-tight">No Horário</span>
+                        <div class="flex items-center gap-1">
+                            <span class="crowd-indicator bg-orange-400"></span>
+                            <span class="text-[9px] font-bold text-slate-500 uppercase">Lotação Média</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div onclick="openSchedule('L105')" class="line-card bg-white p-5 rounded-3xl border border-slate-100 shadow-sm cursor-pointer hover:border-blue-200 transition-all">
+                    <div class="flex justify-between items-start mb-4">
+                        <div class="flex items-center gap-4">
+                            <div class="w-12 h-12 bg-orange-500 rounded-2xl flex items-center justify-center text-white font-black text-lg shadow-lg shadow-orange-100">105</div>
+                            <div>
+                                <h3 class="font-extrabold text-slate-800">Distrito Industrial</h3>
+                                <p class="text-xs text-slate-400 font-bold italic">Próximo: 09:15</p>
+                            </div>
+                        </div>
+                        <i class="fas fa-chevron-right text-slate-300"></i>
+                    </div>
+                    <div class="flex gap-3 items-center">
+                        <span class="text-[9px] bg-red-100 text-red-600 px-2 py-1 rounded-md font-black uppercase tracking-tight">Atraso 5m</span>
+                        <div class="flex items-center gap-1">
+                            <span class="crowd-indicator bg-green-400"></span>
+                            <span class="text-[9px] font-bold text-slate-500 uppercase">Vazio</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ABA: PLANEJAR ROTA (ATUALIZADA) -->
+        <section id="tab-calculo" class="tab-content">
+            <div class="bg-white p-6 rounded-[2.5rem] shadow-sm border border-slate-100">
+                <h3 class="text-xl font-black text-slate-800 mb-6">Calcular Melhor Rota</h3>
+                <div class="space-y-4">
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase ml-1">Origem</label>
+                        <div class="relative">
+                            <i class="fas fa-map-pin absolute left-4 top-1/2 -translate-y-1/2 text-blue-500"></i>
+                            <input type="text" placeholder="Minha Localização" class="w-full pl-10 pr-4 py-3 bg-slate-50 border-none rounded-xl font-bold text-sm">
+                        </div>
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase ml-1">Destino</label>
+                        <div class="relative">
+                            <i class="fas fa-location-arrow absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                            <input type="text" placeholder="Para onde vamos?" class="w-full pl-10 pr-4 py-3 bg-slate-50 border-none rounded-xl font-bold text-sm">
+                        </div>
+                    </div>
+
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase ml-1">Preferência de Trajeto</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="selectOption(this, 'route-pref')" class="p-3 bg-slate-50 rounded-xl border-2 border-transparent text-[10px] font-bold text-slate-600 flex items-center gap-2">
+                                <i class="fas fa-bolt text-yellow-500"></i> Mais Rápido
+                            </button>
+                            <button onclick="selectOption(this, 'route-pref')" class="p-3 bg-slate-50 rounded-xl border-2 border-transparent text-[10px] font-bold text-slate-600 flex items-center gap-2">
+                                <i class="fas fa-walking text-blue-500"></i> Menor Caminhada
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="space-y-1">
+                            <label class="text-[10px] font-black text-slate-400 uppercase ml-1">Sair às (Opcional)</label>
+                            <input type="time" class="w-full px-4 py-3 bg-slate-50 border-none rounded-xl font-bold text-sm text-blue-600">
+                        </div>
+                        <div class="space-y-1">
+                            <label class="text-[10px] font-black text-slate-400 uppercase ml-1">Chegar às (Opcional)</label>
+                            <input type="time" class="w-full px-4 py-3 bg-slate-50 border-none rounded-xl font-bold text-sm text-slate-600">
+                        </div>
+                    </div>
+
+                    <button onclick="alert('Calculando melhor trajeto com base nas suas preferências...')" class="w-full bg-blue-600 text-white py-4 rounded-xl font-black shadow-xl shadow-blue-100 hover:scale-[1.02] transition-transform uppercase tracking-widest text-xs mt-2">Buscar Trajeto</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ABA: COLABORAR -->
+        <section id="tab-colaborar" class="tab-content">
+            <div class="space-y-6">
+                <div class="bg-gradient-to-br from-blue-600 to-indigo-700 p-6 rounded-[2.5rem] text-white shadow-xl">
+                    <h3 class="text-xl font-black mb-2">Ajude a Comunidade!</h3>
+                    <p class="text-xs font-medium text-blue-100 leading-relaxed">As suas informações ajudam outros passageiros a planearem as suas viagens em tempo real.</p>
+                </div>
+
+                <div class="bg-white p-6 rounded-[2.5rem] shadow-sm border border-slate-100 space-y-6">
+                    <div>
+                        <label class="text-[10px] font-black text-slate-400 uppercase ml-1">Selecione a Linha</label>
+                        <select class="w-full mt-1 px-4 py-3 bg-slate-50 border-none rounded-xl font-bold text-sm outline-none">
+                            <option>402 - Vila Maria / Centro</option>
+                            <option>105 - Distrito Industrial</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="text-[10px] font-black text-slate-400 uppercase ml-1 block mb-3">Como está a lotação?</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button onclick="selectOption(this, 'lot')" class="flex flex-col items-center gap-2 p-3 rounded-2xl bg-slate-50 border-2 border-transparent hover:border-blue-500 transition-all">
+                                <i class="fas fa-user text-green-500"></i>
+                                <span class="text-[10px] font-bold text-slate-600">Vazio</span>
+                            </button>
+                            <button onclick="selectOption(this, 'lot')" class="flex flex-col items-center gap-2 p-3 rounded-2xl bg-slate-50 border-2 border-transparent hover:border-blue-500 transition-all">
+                                <i class="fas fa-users text-orange-500"></i>
+                                <span class="text-[10px] font-bold text-slate-600">Médio</span>
+                            </button>
+                            <button onclick="selectOption(this, 'lot')" class="flex flex-col items-center gap-2 p-3 rounded-2xl bg-slate-50 border-2 border-transparent hover:border-blue-500 transition-all">
+                                <i class="fas fa-users-viewfinder text-red-500"></i>
+                                <span class="text-[10px] font-bold text-slate-600">Lotado</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="text-[10px] font-black text-slate-400 uppercase ml-1 block mb-3">Estado do Horário</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="selectOption(this, 'time')" class="flex items-center justify-center gap-2 p-3 rounded-2xl bg-slate-50 border-2 border-transparent hover:border-blue-500 transition-all">
+                                <i class="fas fa-check-circle text-green-500"></i>
+                                <span class="text-[10px] font-bold text-slate-600">No Horário</span>
+                            </button>
+                            <button onclick="selectOption(this, 'time')" class="flex items-center justify-center gap-2 p-3 rounded-2xl bg-slate-50 border-2 border-transparent hover:border-blue-500 transition-all">
+                                <i class="fas fa-clock text-red-500"></i>
+                                <span class="text-[10px] font-bold text-slate-600">Atrasado</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <button onclick="sendReport()" class="w-full bg-blue-600 text-white py-4 rounded-xl font-black uppercase tracking-widest text-xs shadow-lg shadow-blue-100">Enviar Informação</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ABA: GESTÃO (ATUALIZADA E FINALIZADA) -->
+        <section id="tab-gestao" class="tab-content">
+            <!-- Login -->
+            <div id="admin-login" class="bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-100 text-center">
+                <div class="w-16 h-16 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-6">
+                    <i class="fas fa-lock text-2xl"></i>
+                </div>
+                <h3 class="text-xl font-black text-slate-800 mb-2">Área Administrativa</h3>
+                <p class="text-sm text-slate-400 font-medium mb-8">Acesso restrito para motoristas, fiscais e gerenciadores de frota.</p>
+                
+                <form class="space-y-4 text-left">
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase ml-1">ID do Servidor</label>
+                        <input type="text" value="ADMIN" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase ml-1">Senha de Acesso</label>
+                        <input type="password" value="12345" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm">
+                    </div>
+                    <button type="button" onclick="loginAdmin()" class="w-full bg-slate-800 text-white py-4 rounded-xl font-black uppercase tracking-widest text-xs">Entrar no Painel</button>
+                </form>
+            </div>
+
+            <!-- Painel de Controle (Pós-Login) -->
+            <div id="admin-panel" class="admin-panel space-y-6">
+                <div class="bg-slate-800 p-6 rounded-[2.5rem] text-white shadow-xl flex items-center justify-between">
+                    <div>
+                        <h3 class="text-lg font-black">Painel de Controle</h3>
+                        <p class="text-[10px] font-bold text-slate-400">Olá, Gerenciador 01</p>
+                    </div>
+                    <button onclick="logoutAdmin()" class="text-slate-400 hover:text-white"><i class="fas fa-sign-out-alt"></i></button>
+                </div>
+
+                <!-- Edição de Linhas -->
+                <div class="bg-white p-6 rounded-[2.5rem] shadow-sm border border-slate-100">
+                    <h4 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Gerenciar Linhas e Horários</h4>
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                            <div>
+                                <p class="text-sm font-bold text-slate-700">Linha 402</p>
+                                <p class="text-[10px] text-slate-400">Vila Maria / Centro</p>
+                            </div>
+                            <button class="text-blue-600 font-black text-[10px] uppercase">Editar</button>
+                        </div>
+                        <div class="flex items-center justify-between p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                            <div>
+                                <p class="text-sm font-bold text-slate-700">Linha 105</p>
+                                <p class="text-[10px] text-slate-400">Distrito Industrial</p>
+                            </div>
+                            <button class="text-blue-600 font-black text-[10px] uppercase">Editar</button>
+                        </div>
+                        <button class="w-full py-3 border-2 border-dashed border-slate-200 rounded-2xl text-[10px] font-black text-slate-400 hover:bg-slate-50">
+                            + ADICIONAR NOVA LINHA
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Envio de Notificações -->
+                <div class="bg-white p-6 rounded-[2.5rem] shadow-sm border border-slate-100">
+                    <h4 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Enviar Comunicado</h4>
+                    <div class="space-y-4">
+                        <input type="text" placeholder="Título do aviso..." class="w-full px-4 py-3 bg-slate-50 rounded-xl text-sm font-bold">
+                        <textarea placeholder="Mensagem para os passageiros..." class="w-full px-4 py-3 bg-slate-50 rounded-xl text-sm font-bold h-24"></textarea>
+                        <button onclick="alert('Notificação enviada para todos os usuários!')" class="w-full bg-blue-600 text-white py-3 rounded-xl font-black text-[10px] uppercase tracking-widest">Disparar Notificação</button>
+                    </div>
+                </div>
+
+                <!-- Cadastro de Motoristas -->
+                <div class="bg-white p-6 rounded-[2.5rem] shadow-sm border border-slate-100">
+                    <h4 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Cadastro de Motoristas</h4>
+                    <button class="w-full py-4 bg-slate-100 rounded-2xl flex items-center justify-center gap-3 text-slate-600 font-bold text-xs">
+                        <i class="fas fa-id-card"></i> Novo Cadastro
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- TELA DE DETALHES (OVERLAY) -->
+        <div id="schedule-details" class="fixed inset-0 bg-slate-50 z-50 translate-y-full transition-transform duration-500 overflow-y-auto">
+            <div class="sticky top-0 bg-white border-b border-slate-100 p-6 flex items-center justify-between z-10">
+                <button onclick="closeSchedule()" class="w-10 h-10 bg-slate-100 rounded-full flex items-center justify-center text-slate-600 hover:bg-slate-200">
+                    <i class="fas fa-arrow-left"></i>
+                </button>
+                <div class="text-center">
+                    <h3 id="det-line-name" class="font-extrabold text-slate-800 uppercase tracking-tight">Linha 402</h3>
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Tabela de Horários</p>
+                </div>
+                <div class="w-10"></div>
+            </div>
+
+            <div class="p-6 space-y-6">
+                <div class="bg-white p-5 rounded-3xl border border-slate-200">
+                    <h4 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+                        <i class="fas fa-route text-blue-500"></i> Trajeto Principal
+                    </h4>
+                    <p id="det-route-text" class="text-sm font-bold text-slate-600 leading-relaxed"></p>
+                </div>
+
+                <button onclick="toggleMap()" class="w-full bg-white border-2 border-blue-50 text-blue-600 py-4 rounded-2xl font-black flex items-center justify-center gap-3 hover:bg-blue-50 transition-colors">
+                    <i class="fas fa-map-location-dot"></i>
+                    <span>VISUALIZAR NO MAPA</span>
+                </button>
+
+                <div id="map-container">
+                    <div id="map" class="h-full w-full"></div>
+                </div>
+
+                <div>
+                    <h4 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                        <i class="fas fa-clock text-blue-500"></i> Horários Partida (Terminal)
+                    </h4>
+                    <div id="det-hours-grid" class="grid grid-cols-4 gap-2"></div>
+                </div>
+
+                <div class="space-y-4">
+                    <h4 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Principais Paradas</h4>
+                    <div id="det-stops-list" class="space-y-4"></div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Navegação Inferior -->
+    <nav class="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-4 py-2 flex justify-between items-center z-40 max-w-md mx-auto">
+        <button onclick="switchTab('horarios')" id="nav-horarios" class="flex flex-col items-center gap-1 p-2 nav-active">
+            <i class="fas fa-clock text-lg"></i>
+            <span class="text-[8px] font-black uppercase">Horários</span>
+        </button>
+        <button onclick="switchTab('calculo')" id="nav-calculo" class="flex flex-col items-center gap-1 p-2 text-slate-300">
+            <i class="fas fa-directions text-lg"></i>
+            <span class="text-[8px] font-black uppercase">Rotas</span>
+        </button>
+        <button onclick="switchTab('colaborar')" id="nav-colaborar" class="flex flex-col items-center gap-1 p-2 text-slate-300">
+            <i class="fas fa-handshake text-lg"></i>
+            <span class="text-[8px] font-black uppercase">Colaborar</span>
+        </button>
+        <button onclick="switchTab('gestao')" id="nav-gestao" class="flex flex-col items-center gap-1 p-2 text-slate-300">
+            <i class="fas fa-user-gear text-lg"></i>
+            <span class="text-[8px] font-black uppercase">Gestão</span>
+        </button>
+    </nav>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        let map;
+        let activePolyline;
+        const lineData = {
+            'L402': {
+                name: "402 - Vila Maria",
+                route: "Terminal Central ➔ Vila Maria ➔ Shopping ➔ Rodoviária",
+                hours: ["06:00", "06:30", "07:00", "07:30", "08:00", "08:30", "09:00", "09:30", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"],
+                stops: ["Terminal Central", "Rua Barbosa", "Shopping Itape", "Hospital Regional", "Vila Maria", "Rodoviária"],
+                color: "#2563eb",
+                path: [[-23.591, -48.053], [-23.585, -48.050], [-23.580, -48.055], [-23.575, -48.060]]
+            },
+            'L105': {
+                name: "105 - Distrito Industrial",
+                route: "Terminal Central ➔ Av. Principal ➔ Rotatória Kanjiko ➔ Portaria",
+                hours: ["05:15", "06:15", "07:15", "08:15", "11:15", "14:15", "16:15", "17:15", "18:15"],
+                stops: ["Terminal Central", "Av. José de Moraes", "Rotatória Industrial", "Fábrica Kanjiko"],
+                color: "#f97316",
+                path: [[-23.591, -48.053], [-23.600, -48.045], [-23.615, -48.040], [-23.630, -48.035]]
+            }
+        };
+
+        function switchTab(id) {
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('nav button').forEach(b => b.classList.remove('nav-active', 'text-slate-300'));
+            
+            document.getElementById('tab-' + id).classList.add('active');
+            const btn = document.getElementById('nav-' + id);
+            btn.classList.add('nav-active');
+            
+            document.querySelectorAll('nav button').forEach(b => {
+                if(b !== btn) b.classList.add('text-slate-300');
+            });
+        }
+
+        function selectOption(btn, type) {
+            const parent = btn.parentElement;
+            parent.querySelectorAll('button').forEach(b => b.classList.remove('border-blue-500', 'bg-blue-50'));
+            btn.classList.add('border-blue-500', 'bg-blue-50');
+        }
+
+        function loginAdmin() {
+            document.getElementById('admin-login').style.display = 'none';
+            document.getElementById('admin-panel').classList.add('active');
+        }
+
+        function logoutAdmin() {
+            document.getElementById('admin-login').style.display = 'block';
+            document.getElementById('admin-panel').classList.remove('active');
+        }
+
+        function sendReport() {
+            const modal = document.createElement('div');
+            modal.className = "fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-6";
+            modal.innerHTML = `
+                <div class="bg-white p-8 rounded-[2rem] text-center max-w-xs w-full shadow-2xl">
+                    <div class="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <i class="fas fa-check text-2xl"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-slate-800 mb-2">Obrigado!</h3>
+                    <p class="text-sm text-slate-500 font-medium mb-6">A sua informação foi validada e está ajudando a comunidade Itabus.</p>
+                    <button onclick="this.closest('.fixed').remove()" class="w-full bg-slate-800 text-white py-3 rounded-xl font-bold text-sm">Fechar</button>
+                </div>
+            `;
+            document.body.appendChild(modal);
+        }
+
+        function openSchedule(id) {
+            const data = lineData[id];
+            document.getElementById('det-line-name').innerText = data.name;
+            document.getElementById('det-route-text').innerText = data.route;
+
+            const grid = document.getElementById('det-hours-grid');
+            grid.innerHTML = data.hours.map(h => `<div class="schedule-pill text-xs">${h}</div>`).join('');
+
+            const list = document.getElementById('det-stops-list');
+            list.innerHTML = data.stops.map((s, i) => `
+                <div class="flex items-start gap-4">
+                    <div class="flex flex-col items-center mt-1">
+                        <div class="w-3 h-3 rounded-full border-2 border-blue-500 bg-white"></div>
+                        ${i < data.stops.length - 1 ? '<div class="w-[2px] h-8 bg-slate-200"></div>' : ''}
+                    </div>
+                    <span class="text-xs font-bold text-slate-500">${s}</span>
+                </div>
+            `).join('');
+
+            document.getElementById('map-container').classList.remove('visible');
+            document.getElementById('schedule-details').style.transform = "translateY(0)";
+            window.pendingMapData = data;
+        }
+
+        function toggleMap() {
+            const container = document.getElementById('map-container');
+            const isVisible = container.classList.toggle('visible');
+            
+            if (isVisible) {
+                if (!map) {
+                    map = L.map('map', { zoomControl: false }).setView([-23.591, -48.053], 15);
+                    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png').addTo(map);
+                }
+                const data = window.pendingMapData;
+                if (activePolyline) map.removeLayer(activePolyline);
+                activePolyline = L.polyline(data.path, { color: data.color, weight: 6 }).addTo(map);
+                map.fitBounds(activePolyline.getBounds(), { padding: [30, 30] });
+                setTimeout(() => map.invalidateSize(), 100);
+            }
+        }
+
+        function closeSchedule() {
+            document.getElementById('schedule-details').style.transform = "translateY(100%)";
+        }
+
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('live-clock').innerText = now.toLocaleTimeString('pt-br', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        window.onload = () => {
+            setInterval(updateClock, 1000);
+            updateClock();
+        };
+    </script>
+</body>
+</html>
